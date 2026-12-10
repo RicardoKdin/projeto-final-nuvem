@@ -1,4 +1,4 @@
-name: CI/CD - EC2 e RDS
+name: CI/CD - EC2 e PostgreSQL local
 
 on:
   push:
@@ -131,7 +131,7 @@ jobs:
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
 
   deploy-ec2:
-    name: Deploy na EC2 e conexao com RDS
+    name: Deploy na EC2 com PostgreSQL local
     needs: publish-ecr
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -231,33 +231,15 @@ jobs:
           [[ "$REGISTRY" =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com$ ]]
           aws ecr get-login-password --region "$AWS_REGION" | \
             ssh alvo-nuvem "docker login --username AWS --password-stdin '$REGISTRY'"
-      - name: Implantar aplicacao com banco RDS
-        env:
-          DB_HOST: ${{ vars.DB_HOST }}
-          DB_NAME: ${{ vars.DB_NAME }}
-          DB_USER: ${{ vars.DB_USER }}
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      - name: Implantar aplicacao com PostgreSQL local
         run: |
           set -euo pipefail
-          : "${DB_HOST:?Configure DB_HOST}"
-          : "${DB_NAME:?Configure DB_NAME}"
-          : "${DB_USER:?Configure DB_USER}"
-          : "${DB_PASSWORD:?Configure DB_PASSWORD}"
           [[ "$IMAGE_URI" =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/[a-z0-9._/-]+:[a-f0-9]{40}$ ]]
           [[ "$REGISTRY" =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com$ ]]
           [[ "$IMAGE_URI" == "$REGISTRY/"* ]]
-          for value in "$DB_HOST" "$DB_NAME" "$DB_USER" "$DB_PASSWORD"; do
-            if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
-              echo "Configuracao de banco nao pode conter quebras de linha" >&2
-              exit 1
-            fi
-          done
           ssh alvo-nuvem 'install -d -m 700 ~/.config/projeto-nuvem'
           scp scripts/deploy.sh alvo-nuvem:.config/projeto-nuvem/deploy.sh
-          # Os valores sao enviados como dados via stdin criptografado, nao como comandos.
-          printf 'DB_HOST=%s\nDB_NAME=%s\nDB_USER=%s\nDB_PASSWORD=%s\nDB_SSLMODE=verify-full\n' \
-            "$DB_HOST" "$DB_NAME" "$DB_USER" "$DB_PASSWORD" | \
-            ssh alvo-nuvem "bash ~/.config/projeto-nuvem/deploy.sh '$IMAGE_URI' '$REGISTRY'"
+          ssh alvo-nuvem "bash ~/.config/projeto-nuvem/deploy.sh '$IMAGE_URI' '$REGISTRY'"
       - name: Confirmar deploy
         run: echo "Aplicacao implantada e banco conectado"
       - name: Limpar autenticacao ECR na EC2

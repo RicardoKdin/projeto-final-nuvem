@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: projeto-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?DB_NAME obrigatorio}
+      POSTGRES_USER: ${DB_USER:?DB_USER obrigatorio}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD obrigatorio}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - max_connections=20
+      - -c
+      - work_mem=4MB
+    volumes:
+      - projeto-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 384m
+    cpus: 0.60
+    networks:
+      - projeto-interno
+
+  app:
+    image: ${APP_IMAGE:-projeto-final-nuvem:local}
+    container_name: projeto-final-nuvem
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:?DB_NAME obrigatorio}
+      DB_USER: ${DB_USER:?DB_USER obrigatorio}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD obrigatorio}
+      DB_SSLMODE: disable
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    mem_limit: 256m
+    cpus: 0.40
+    networks:
+      - projeto-interno
+
+volumes:
+  projeto-postgres-data:
+    name: projeto-postgres-data
+
+networks:
+  projeto-interno:
+    name: projeto-interno
